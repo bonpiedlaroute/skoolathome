@@ -28,6 +28,7 @@ from skoolathome.correction import check
 from skoolathome.progress import ItemProgress
 from skoolathome.schema.explanation import ExplanationAnswer, ExplanationRequest, Helped
 from skoolathome.schema.home import Home
+from skoolathome.schema.quality import QualityReport
 from skoolathome.schema.instruction import (
     ALLOWED_REPLIES,
     InstructionReply,
@@ -905,6 +906,43 @@ def notify(body: AgentNotice, agent: nip98.Agent = Depends(nip98.require_agent),
     prompt promoted less than two weeks ago, with the command to roll it back (T32)."""
     push.send(conn, {"title": body.title, "body": body.body, "url": body.url, "tag": body.tag}, roles=("parent",))
     return {"ok": True}
+
+
+# --------------------------------------------------------- quality of the day before
+
+
+@app.put("/api/agent/quality")
+def put_quality(body: QualityReport, agent: nip98.Agent = Depends(nip98.require_agent),
+                conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    """The night's report on the day before. Sent after midnight: no notification, the parent reads
+    it when they want."""
+    conn.execute("INSERT INTO quality_reports (day, body) VALUES (%s, %s) ON CONFLICT (day) DO UPDATE "
+                 "SET body = EXCLUDED.body, received_at = now()", (body.day, Jsonb(body.model_dump(mode="json"))))
+    return {"ok": True}
+
+
+@app.get("/api/quality")
+def list_quality(device: Device = Depends(parent_device), conn: psycopg.Connection = Depends(get_conn)) -> list[dict]:
+    """The days with a report, the latest first, with their headline figure: a trend at a glance."""
+    rows = conn.execute("SELECT day, body->>'title', body->'indicators' FROM quality_reports "
+                        "ORDER BY day DESC LIMIT 30").fetchall()
+    return [{"day": r[0], "title": r[1], "indicators": r[2] or {}} for r in rows]
+
+
+@app.get("/api/quality/{day}")
+def get_quality(day: str, device: Device = Depends(parent_device), conn: psycopg.Connection = Depends(get_conn)) -> dict:
+    """One day's report, or the latest one."""
+    if day == "latest":
+        row = conn.execute("SELECT body FROM quality_reports ORDER BY day DESC LIMIT 1").fetchone()
+    else:
+        try:
+            wanted = date.fromisoformat(day)
+        except ValueError:
+            raise HTTPException(422, "a day is written YYYY-MM-DD") from None
+        row = conn.execute("SELECT body FROM quality_reports WHERE day = %s", (wanted,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "no report")
+    return row[0]
 
 
 # ------------------------------------------------------------- weekly review (T24)

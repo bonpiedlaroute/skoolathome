@@ -598,3 +598,25 @@ def test_a_file_that_could_run_a_script_is_downloaded_not_shown(agent, parent):
     assert opened.headers["content-type"] == "application/octet-stream"
     assert opened.headers["content-disposition"].startswith("attachment;")
     assert opened.headers["x-content-type-options"] == "nosniff"
+
+
+# ------------------------------------------------------------- quality of the day before
+
+
+def test_the_nights_quality_report_is_read_by_the_parent_only(agent, parent, monkeypatch):
+    from skoolathome.schema.quality import QualityReport
+
+    pushed = []
+    monkeypatch.setattr(app_module.push, "send", lambda conn, payload, **kw: pushed.append(payload) or {"sent": 1})
+    assert parent.get("/api/quality/latest").status_code == 404
+    for day, passed in (("2026-11-30", 0.5), ("2026-12-01", 0.8)):
+        agent.quality(QualityReport.model_validate({
+            "day": day, "generated_at": "2026-12-02T00:40:00+01:00", "judge_model": "mistral-small3.2:24b",
+            "title": f"Qualité du {day}", "summary": "Rien à signaler.", "indicators": {"passed": passed}}))
+    assert pushed == []  # sent after midnight: nobody is woken up
+    assert [d["day"] for d in parent.get("/api/quality").json()] == ["2026-12-01", "2026-11-30"]
+    assert parent.get("/api/quality").json()[0]["indicators"] == {"passed": 0.8}
+    assert parent.get("/api/quality/latest").json()["day"] == "2026-12-01"
+    assert parent.get("/api/quality/2026-11-30").json()["indicators"]["passed"] == 0.5
+    assert parent.get("/api/quality/hier").status_code == 422
+    assert pair_child(parent).get("/api/quality").status_code == 403

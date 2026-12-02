@@ -32,7 +32,7 @@ SUCCESS_RANGE = (0.60, 0.85)  # the calibration band (§14.2)
 AGREEMENT_MIN = 0.80
 GUARD_NAMES = {"format": "format", "citation": "citation", "answer_in_quote": "réponse dans la citation",
                "maths": "calcul", "correction": "correction", "duration": "durée", "structure": "structure",
-               "focus": "notions ratées", "judge": "correcteur"}
+               "pictures": "figure absente", "focus": "notions ratées", "judge": "correcteur"}
 REPORT_NAMES = {"wrong_answer": "réponse fausse", "not_covered": "pas vu en cours", "unclear": "pas claire",
                 "too_hard": "trop difficile", "too_easy": "trop facile"}
 

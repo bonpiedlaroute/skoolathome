@@ -193,7 +193,8 @@ def test_a_sheet_too_long_fails():
 
 def test_run_all_names_every_guard():
     names = [r.name for r in guards.run_all(sheet(item()), SOURCES, 8, computational=True)]
-    assert names == ["citation", "answer_in_quote", "maths", "correction", "duration", "structure"]
+    assert names == ["citation", "answer_in_quote", "maths", "correction", "duration", "structure",
+                     "pictures"]
     with_focus = guards.run_all(sheet(item()), SOURCES, 8, computational=True, concepts=["nombres premiers"])
     assert with_focus[-1].name == "focus" and with_focus[-1].ok
 
@@ -264,3 +265,12 @@ def test_a_missed_concept_must_come_back():
     assert guards.focus(sheet(item(), NUMBER), ["nombres premiers"]).ok
     result = guards.focus(sheet(item()), ["nombres premiers", "décomposition en facteurs premiers"])
     assert not result.ok and "décomposition en facteurs premiers" in result.reasons[0]
+
+
+def test_a_question_about_a_figure_the_sheet_does_not_show_is_refused():
+    shown = sheet(item(prompt="Complète la figure suivante pour qu'elle admette un centre de symétrie."),
+                  item(prompt="Trace une figure qui a deux axes de symétrie."),
+                  item(prompt="Sur le schéma ci-dessous, nomme le nombre premier."))
+    result = guards.pictures(shown)
+    assert not result.ok and [r.split(" : ")[0] for r in result.reasons] == ["q1", "q3"]
+    assert "décris la figure en mots" in result.reasons[0]

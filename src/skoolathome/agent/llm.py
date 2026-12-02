@@ -70,6 +70,9 @@ class Models:
         of that shape. Pydantic then checks the rest."""
         from openai import APIConnectionError, APIStatusError, LengthFinishReasonError
 
+        if self.conf.model(role).num_gpu is not None and self.conf.engine.name == "ollama":
+            return self._native(role, messages, schema)
+
         model = chat_model(role, self.conf).with_structured_output(schema, method="json_schema", include_raw=True)
         try:
             result = model.invoke(messages, config={"callbacks": callbacks})
@@ -84,3 +87,48 @@ class Models:
             content = raw.content if isinstance(raw, AIMessage) else raw
             raise ModelError(f"sortie hors format : {result.get('parsing_error')} — {str(content)[:300]}")
         return result["parsed"]
+
+    def _native(self, role: str, messages: list[dict], schema: type[Schema]) -> Schema:
+        """Through Ollama's own API: only it takes `num_gpu`. For a model kept off the graphics card
+        (the night judge): on this laptop's Intel graphics, the driver resets any computation longer
+        than 7.5 seconds (« GPU HANG » in the kernel log), which a big model reaches."""
+        import httpx
+
+        model = self.conf.model(role)
+        options: dict = {"temperature": model.temperature, "num_gpu": model.num_gpu}
+        if model.context:
+            options["num_ctx"] = model.context
+        if model.max_tokens:
+            options["num_predict"] = model.max_tokens
+        body: dict = {"model": model.model, "messages": messages, "stream": False, "options": options,
+                      "format": schema.model_json_schema(), "keep_alive": "2m"}
+        if model.reasoning_effort == "none":
+            body["think"] = False
+        try:
+            response = httpx.post(f"{self.conf.engine.native_url}/api/chat", json=body,
+                                  timeout=self.conf.engine.timeout_seconds)
+        except httpx.HTTPError as error:
+            raise ModelError(f"pas de réponse du modèle : {error}") from error
+        if response.status_code >= 400:
+            raise server_error(_NativeError(response))
+        reply = response.json()
+        if reply.get("done_reason") == "length":
+            raise ModelError("sortie coupée : trop longue pour max_tokens")
+        content = (reply.get("message") or {}).get("content", "")
+        try:
+            return schema.model_validate_json(content)
+        except ValueError as error:
+            raise ModelError(f"sortie hors format : {str(error)[:200]} — {content[:300]}") from error
+
+
+class _NativeError(Exception):
+    """An error answered by Ollama's own API, read like the OpenAI client's."""
+
+    def __init__(self, response) -> None:
+        try:
+            detail = response.json().get("error", response.text)
+        except ValueError:
+            detail = response.text
+        super().__init__(detail)
+        self.message = str(detail)
+        self.status_code = response.status_code

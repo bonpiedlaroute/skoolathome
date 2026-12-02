@@ -7,7 +7,7 @@ import json
 import shutil
 import subprocess
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -1270,6 +1270,63 @@ def cmd_home(args: argparse.Namespace) -> int:
     return 0
 
 
+NIGHT_ENDS = 7  # hour: the night judge, a big model on the processor, stops reading
+
+
+def cmd_quality(args: argparse.Namespace) -> int:
+    """The quality of the day before (by default), run after midnight by its own timer: every
+    sheet of that day read again by the night judge, the code's figures, what the child did. Sent
+    to the parent's page « Qualité » and to Langfuse. Waits for the model if the evening is late."""
+    from skoolathome import locks
+    from skoolathome.agent import config, llm, tracing
+    from skoolathome.evaluation import nightly
+
+    day = date.fromisoformat(args.day) if args.day else date.today() - timedelta(days=1)
+    say = lambda m: print(f"{datetime.now():%H:%M}  {m}", flush=True)  # noqa: E731
+    conf = config.load()
+    model = nightly.judge_model(conf)
+    models = None
+    if args.no_judge:
+        say("Sans relecture : les chiffres du code seulement.")
+    elif model is None:
+        say("Pas de [night_judge] dans models.toml : les chiffres du code seulement.")
+    elif not _ollama_has(conf, model):
+        say(f"Modèle de relecture absent : ollama pull {model}. Les chiffres du code seulement, ce soir.")
+    else:
+        models = llm.Models(conf)
+    with locks.model(wait=True):
+        with _connect() as conn:
+            say(f"Qualité du {day:%d/%m}" + (f", relue par {model}" if models else "") + "…")
+            until = None
+            if args.night:  # the timer: the night judge reads until 7:00, never during the day
+                now = datetime.now().astimezone()
+                until = now.replace(hour=NIGHT_ENDS, minute=0, second=0, microsecond=0)
+                if now.hour >= NIGHT_ENDS:
+                    say("Rattrapage de jour : les chiffres du code seulement, la relecture se fait la nuit.")
+            quality = nightly.report(conn, day, models, judge_model=model or "", progress=say, until=until)
+            sent = nightly.send_scores(conn, day, quality) if models else 0
+    print(f"\n{quality.title}\n{quality.summary}")
+    for sheet in quality.sheets:
+        figure = f"{sheet.score} %" if sheet.score is not None else ("abandon" if sheet.status == "abstained" else "—")
+        print(f"  {figure:>8}  {sheet.subject} · {sheet.title or sheet.reason[:80]}")
+    if models:
+        print(f"Langfuse : {sent} score(s) envoyé(s)" if sent else
+              "Langfuse arrêté : les scores partiront la prochaine nuit (deploy/langfuse/langfuse.sh start).")
+        tracing.flush()
+    if args.publish:
+        sessions = _api_sessions()
+        if sessions is None:
+            return 1
+        with sessions() as client:
+            client.quality(quality)
+        print("Envoyée à l'appli (Qualité).")
+    if args.suspend:
+        from skoolathome import power
+
+        power.sleep_after_night(NIGHT_ENDS, say)
+    return 0
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     """The weekly review (T24): the evening sends it by itself from Friday on. Here: to look at it
     any day, and with --send to send it now (one signature)."""
@@ -1456,7 +1513,7 @@ def cmd_sheets_stats(args: argparse.Namespace) -> int:
     print(f"  abstentions (bloquées)  : {abstained} ({abstained / total:.0%})")
     print(f"  régénérées au moins 1×  : {regenerated} ({regenerated / total:.0%})")
     print("  échecs par garde-fou (sur toutes les générations) :")
-    for name in ("format", "citation", "answer_in_quote", "maths", "correction", "duration", "structure",
+    for name in ("format", "citation", "answer_in_quote", "maths", "correction", "duration", "structure", "pictures",
                  "focus", "judge"):
         if checks[name]:
             print(f"    {name:<16} {failures[name]:>3} / {checks[name]}")
@@ -1991,6 +2048,15 @@ def main() -> None:
     home_.add_argument("--json", action="store_true", help="what is sent, as JSON")
     home_.add_argument("--send", action="store_true", help="put it online now (one signature)")
     home_.set_defaults(run=cmd_home)
+
+    quality_ = commands.add_parser("quality", help="the quality of the day before, read again by the night judge")
+    quality_.add_argument("--day", help="YYYY-MM-DD; by default the day before")
+    quality_.add_argument("--publish", action="store_true", help="send it to the parent's page « Qualité »")
+    quality_.add_argument("--no-judge", action="store_true", help="the code's figures only, no model")
+    quality_.add_argument("--night", action="store_true", help="read only until 7:00 (the timer)")
+    quality_.add_argument("--suspend", action="store_true",
+                          help="then put the laptop to sleep, at night and if nobody uses it")
+    quality_.set_defaults(run=cmd_quality)
 
     review = commands.add_parser("review", help="the weekly review: indicators, alerts, sheets to annotate (T24)")
     review.add_argument("--today")

@@ -27,6 +27,11 @@ def test_formulas_are_written_as_text(latex, text):
     assert pdf.formula(latex) == text
 
 
+def test_the_models_bold_stars_are_not_printed():
+    assert pdf.plain("Pourquoi un **triangle équilatéral** a **3** axes ? $x^2$") == "Pourquoi un triangle équilatéral a 3 axes ? x²"
+    assert pdf.plain("Complète : le côté ___ mesure 3 cm.") == "Complète : le côté ___ mesure 3 cm."
+
+
 def test_every_question_type_prints_with_its_correction_apart():
     sheet = Sheet.model_validate(SAMPLE)
     document = pymupdf.open(stream=pdf.sheet_pdf(sheet), filetype="pdf")

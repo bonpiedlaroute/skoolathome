@@ -15,6 +15,7 @@ from skoolathome import secrets
 from skoolathome.publish.nip46 import NIP98_KIND, authorization_header, nip98_tags
 from skoolathome.schema.explanation import ExplanationAnswer
 from skoolathome.schema.home import Home
+from skoolathome.schema.quality import QualityReport
 from skoolathome.schema.instruction import InstructionUpdate, PublishedRule
 from skoolathome.schema.request import RequestUpdate, Transcription
 from skoolathome.schema.review import WeeklyReview
@@ -146,6 +147,10 @@ class ApiClient:
     def notify(self, title: str, body: str, url: str = "/", tag: str = "agent") -> dict:
         """A notification to the parent devices (T32: a wrong answer on a version just promoted)."""
         return self._call("POST", "/api/agent/notify", {"title": title, "body": body, "url": url, "tag": tag})
+
+    def quality(self, report: QualityReport) -> dict:
+        """The quality of the day before, for the parent's page « Qualité »: replaces that day's."""
+        return self._call("PUT", "/api/agent/quality", report.model_dump(mode="json"))
 
     def report(self, report: dict) -> dict:
         """The end-of-evening report: stored online and pushed to the parent devices."""

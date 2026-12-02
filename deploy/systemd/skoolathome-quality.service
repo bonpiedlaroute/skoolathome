@@ -1,0 +1,19 @@
+# The quality of the day before (skoolathome quality): every sheet of that day read again by the
+# night judge, a bigger model on the processor ([night_judge] in models.toml), the code's figures
+# and what the child did. Sent to the parent's page « Qualité » (one signature) and to Langfuse.
+# Waits for the evening run if it is still writing sheets.
+[Unit]
+Description=skoolathome quality of the day before (night judge, page Qualité, Langfuse)
+After=network-online.target docker.service skoolathome-evening.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/boulot/dev/skoolathome
+# --suspend: then the laptop goes to sleep, before 7:00 and if no desktop session is in use.
+ExecStart=%h/.local/bin/uv run --frozen skoolathome quality --publish --night --suspend
+Restart=no
+# A 9B model on the processor: about a quarter of an hour for a sheet of 8 questions, more
+# for a 45-minute preparation. A sheet read once is not read again if the run is cut off.
+TimeoutStartSec=6h
+Nice=10

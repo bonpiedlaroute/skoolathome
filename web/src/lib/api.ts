@@ -11,6 +11,8 @@ import type {
   InstructionReplyKind,
   ItemAnnotation,
   PublishedRule,
+  QualityDay,
+  QualityReport,
   Rating,
   ReportReason,
   RequestKind,
@@ -102,6 +104,8 @@ export const api = {
   replyInstruction: (id: string, kind: InstructionReplyKind, fields: { text?: string; rule?: RuleBody } = {}) =>
     call<Instruction>("POST", `/instructions/${encodeURIComponent(id)}/reply`, { kind, ...fields }),
   rules: () => call<PublishedRule[]>("GET", "/rules"),
+  qualityDays: () => call<QualityDay[]>("GET", "/quality"),
+  quality: (day = "latest") => call<QualityReport>("GET", `/quality/${encodeURIComponent(day)}`),
   reviews: () => call<{ week: string; title: string; received_at: string }[]>("GET", "/weekly-reviews"),
   review: (week = "latest") => call<WeeklyReview>("GET", `/weekly-reviews/${encodeURIComponent(week)}`),
   annotate: (sheetId: string, items: ItemAnnotation[]) => call<{ saved: number }>("POST", "/annotations", { sheet_id: sheetId, items }),

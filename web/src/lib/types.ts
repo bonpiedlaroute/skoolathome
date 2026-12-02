@@ -310,3 +310,58 @@ export interface HomeData {
   requested?: string[]; // subjects with a sheet asked for and not made yet
   documents?: Record<string, string>; // sha256 -> a link to the teacher's file, valid two days
 }
+
+/** The quality of the day before, read again after midnight by a bigger model (skoolathome quality). */
+export type Criterion = "answer_correct" | "grounded" | "useful" | "feasible";
+
+export interface QualityFinding {
+  item_id: string;
+  prompt: string;
+  failed: Criterion[];
+  problem: string;
+}
+
+export interface NightReview {
+  checked: number;
+  passed: number;
+  rates: Partial<Record<Criterion, number>>;
+  variety: number | null;
+  missing: string;
+  findings: QualityFinding[];
+  error: string;
+}
+
+export interface SheetQuality {
+  id: string;
+  subject: string;
+  kind: string;
+  title: string;
+  status: "published" | "ready" | "abstained";
+  requested: boolean;
+  reason: string;
+  minutes_asked: number;
+  minutes_made: number;
+  items: number;
+  attempts: number;
+  left_out: number;
+  sources: string[];
+  night: NightReview | null;
+  score: number | null;
+}
+
+export interface QualityReport {
+  day: string;
+  generated_at: string;
+  judge_model: string;
+  title: string;
+  summary: string;
+  sheets: SheetQuality[];
+  child: { answered: number; right: number; finished: number; reports: string[] };
+  indicators: Record<string, number | null>;
+}
+
+export interface QualityDay {
+  day: string;
+  title: string;
+  indicators: Record<string, number | null>;
+}

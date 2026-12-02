@@ -74,8 +74,12 @@ def formula(latex: str) -> str:
     return " ".join(text.replace("{", "").replace("}", "").split())
 
 
+BOLD = re.compile(r"\*\*([^*\n]+?)\*\*")
+
+
 def plain(text: str) -> str:
     """A prompt or a correction as the PDF prints it: the formulas between $ signs as text."""
+    text = BOLD.sub(r"\1", text)  # **words** in bold from the model: the stars are not printed
     parts = text.split("$")
     shown = "".join(formula(part) if index % 2 else part for index, part in enumerate(parts))
     return "".join(c for c in shown if c in "\n\t" or unicodedata.category(c)[0] != "C")

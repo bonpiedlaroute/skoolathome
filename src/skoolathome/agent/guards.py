@@ -211,6 +211,24 @@ def structure(sheet: Sheet) -> GuardResult:
     return GuardResult("structure", not reasons, reasons)
 
 
+# A question that points at a picture: the sheet shows none (seen: « Complète la figure suivante »
+# on a symmetry sheet, with no figure). Read on the prompt flattened: no accents, no hyphens.
+_PICTURE = re.compile(
+    r"\b(?:figure|dessin|schema|graphique|image|photo|croquis|quadrillage)s? "
+    r"(?:suivante?s?|ci (?:dessous|dessus|contre)|donnee?s?|proposee?s?)\b"
+    r"|\b(?:sur|dans|observe|regarde|complete|reproduis) (?:la|cette|le|ce|les) "
+    r"(?:figure|dessin|schema|graphique|image|photo|croquis|quadrillage)s?\b"
+)
+
+
+def pictures(sheet: Sheet) -> GuardResult:
+    """No question about a figure the sheet does not show: it shows no picture at all."""
+    reasons = [f"{item.id} : la question parle d'une figure que la fiche ne montre pas (elle n'affiche aucune "
+               "image) : décris la figure en mots (points, droites, longueurs, angles) ou pose une autre question."
+               for item in sheet.items if _PICTURE.search(flat(item.prompt))]
+    return GuardResult("pictures", not reasons, reasons)
+
+
 def focus(sheet: Sheet, concepts: list[str]) -> GuardResult:
     """Each missed concept comes back in at least one question (T20)."""
     covered_texts = [flat(f"{item.concept} {item.prompt}") for item in sheet.items]
@@ -229,6 +247,7 @@ def run_all(sheet: Sheet, sources: dict[str, str], target_minutes: int, computat
         correction(sheet),
         duration(sheet, target_minutes),
         structure(sheet),
+        pictures(sheet),
     ]
     if concepts:
         results.append(focus(sheet, concepts))

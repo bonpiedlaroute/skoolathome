@@ -102,6 +102,19 @@ def score(trace: str, name: str, value: float | bool | str, comment: str | None 
                     score_id=score_id, metadata=metadata)
 
 
+def reachable(timeout: float = 3) -> bool:
+    """Langfuse answers: a score sent while it is stopped would be lost without a word."""
+    import httpx
+
+    conf = _conf()
+    if not conf:
+        return False
+    try:
+        return httpx.get(f"{conf['host'].rstrip('/')}/api/public/health", timeout=timeout).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
 def project_url() -> str | None:
     """The Langfuse project page, for the saved views (T22)."""
     lf = client()

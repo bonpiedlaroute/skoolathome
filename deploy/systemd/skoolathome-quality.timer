@@ -1,0 +1,12 @@
+[Unit]
+Description=skoolathome quality of the day before, after midnight
+
+[Timer]
+OnCalendar=*-*-* 00:30
+# Laptop off at 00:30: run once at next start instead. Past 7:00 (--night), the code's figures
+# only: a big model on the processor would slow the laptop down all morning.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

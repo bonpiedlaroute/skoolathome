@@ -9,6 +9,7 @@
   import PrintSheet from "./components/PrintSheet.svelte";
   import Requests from "./components/Requests.svelte";
   import SheetRunner from "./components/SheetRunner.svelte";
+  import Quality from "./components/Quality.svelte";
   import WeeklyReview from "./components/WeeklyReview.svelte";
   import { api, ApiError } from "./lib/api";
   import type { Device } from "./lib/types";
@@ -31,6 +32,11 @@
   });
 
   // #/explanation/<id>, from the « explication prête » notification (T29)
+  // #/quality (the latest) or #/quality/2026-12-01
+  const qualityDay = $derived.by(() => {
+    const match = /^\/quality(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(route);
+    return match ? (match[1] ?? "latest") : null;
+  });
   const explanationId = $derived(/^\/explanation\/([^/]+)$/.exec(route)?.[1] ?? null);
 
   const go = (path: string) => (location.hash = path);
@@ -116,9 +122,12 @@
   <Requests onexit={() => go("/")} onopen={(id) => go(sheetPath(id))} />
 {:else if route === "/instructions" && device.role === "parent"}
   <Instructions onexit={() => go("/")} />
+{:else if qualityDay && device.role === "parent"}
+  {#key qualityDay}<Quality day={qualityDay} onexit={() => go("/")} onday={(day) => go(`/quality/${day}`)} />{/key}
 {:else if reviewWeek && device.role === "parent"}
   {#key reviewWeek}<WeeklyReview week={reviewWeek} onexit={() => go("/")} />{/key}
 {:else}
   <Home {device} onopen={(id, how) => go(sheetPath(id, how ?? ""))} ondevices={() => go("/devices")}
-    onrequests={() => go("/requests")} oninstructions={() => go("/instructions")} onreview={() => go("/review")} />
+    onrequests={() => go("/requests")} oninstructions={() => go("/instructions")} onreview={() => go("/review")}
+    onquality={() => go("/quality")} />
 {/if}

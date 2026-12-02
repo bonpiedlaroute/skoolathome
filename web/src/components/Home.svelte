@@ -18,6 +18,7 @@
     onrequests,
     oninstructions,
     onreview,
+    onquality,
   }: {
     device: Device;
     onopen: (id: string, how?: "review") => void;
@@ -25,6 +26,7 @@
     onrequests: () => void;
     oninstructions: () => void;
     onreview: () => void;
+    onquality: () => void;
   } = $props();
 
   let sheets = $state<SheetSummary[] | null>(null);
@@ -116,6 +118,7 @@
       <button class="link" onclick={onrequests}>Demander une fiche</button>
       <button class="link" onclick={oninstructions}>Consignes</button>
       <button class="link" onclick={onreview}>Bilan</button>
+      <button class="link" onclick={onquality}>Qualité</button>
       <button class="link" onclick={ondevices}>Appareils</button>
     </div>
   {/if}
