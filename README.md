@@ -27,7 +27,7 @@ flowchart LR
     end
     explainer["Explanations<br/>« Je n'ai pas compris »,<br/>same guards as a sheet"]
     proposer["Rule proposals<br/>teachers' habits, weekly"]
-    ollama["Ollama<br/>generator: Ministral 3 8B<br/>judge: Qwen 3.5 4B<br/>embeddings: bge-m3"]
+    ollama["Ollama<br/>generator: Ministral 3 8B<br/>judge: Qwen 3.5 9B<br/>embeddings: bge-m3"]
     appdb[("Postgres 17 + pgvector<br/>raw, school, material, agent,<br/>feedback, LangGraph checkpoints")]
     drop["Drop folder and teachers' attachments<br/>PDF and scans (OCR)"]
     evals["make eval, weekly review<br/>reference set, thresholds"]
@@ -101,7 +101,7 @@ flowchart LR
 | Langfuse | Linux desktop, Docker | One trace per sheet, with the subject, the rule, the format, the model and the prompt versions. It also holds the guard and judge scores, the real feedback, the managed prompts with their `production` and `staging` labels, the reference datasets and the `make eval` experiments. Stopped outside the evening run, it frees 3 to 4 GB of RAM. |
 | Remote signer | Railway, optional | [nostr-remote-signer](https://github.com/bonpiedlaroute/nostr-remote-signer): the Linux desktop never holds the key that the API trusts. Without it, the Linux desktop signs with its own key (`~/.config/skoolathome/agent-key.json`, mode 600). Every call to the API is a NIP-98 event signed through NIP-46, and the signer only signs that event kind. |
 | API and PWA | Vercel, Neon | FastAPI functions and the Svelte app. Devices pair with a one-time code and keep an HttpOnly session cookie. The Linux desktop authenticates with NIP-98. Web Push carries the evening report, the weekly review and the finished sheets. Each sheet downloads as a PDF made on demand (fpdf2, DejaVu fonts, formulas written as text), with room to answer and the correction on its own page, by a link signed for two days. The parent can remove a sheet from every list (« Retirer », undone by `POST /api/sheets/<id>/restore`); its answers are kept. Sheets whose date has passed are folded under « Fiches passées ». A request can bring up to 6 photos of the notebook, made 1024 pixels in JPEG on the phone; they stay online only until the Linux desktop has read them (7 days at most). |
-| Quality of the day before | Linux desktop | At 0:30, every sheet of the day before, published or given up, is read again by a bigger model than the evening's judge (`[night_judge]` in `models.toml`, on the processor: the Intel driver resets any computation on the graphics card longer than 7.5 seconds), six questions at a time: is the answer right, is it in the course, does it help for the test, can it be done as written. With the code's figures (duration asked and obtained, questions left out, tries, why a sheet was given up) and what the child did. The report goes to the parent's page « Qualité » (a trend of the last days, then each sheet with its faulty questions) and as `night.*` scores to each sheet's trace in Langfuse. The night judge reads until 7:00 only; a sheet read once is not read again. |
+| Quality of the day before | Linux desktop | At 0:30, every sheet of the day before, published or given up, is read again by the night judge (`[night_judge]` in `models.toml`, today the evening judge's model with its own questions, on the processor: the Intel driver resets any computation on the graphics card longer than 7.5 seconds), six questions at a time: is the answer right, is it in the course, does it help for the test, can it be done as written. With the code's figures (duration asked and obtained, questions left out, tries, why a sheet was given up) and what the child did. The report goes to the parent's page « Qualité » (a trend of the last days, then each sheet with its faulty questions) and as `night.*` scores to each sheet's trace in Langfuse. The night judge reads until 7:00 only; a sheet read once is not read again. |
 
 Each evening, the collection sends the home page with its new files. Then the evening run makes four signed calls: it fetches the feedback, publishes one batch, sends the home page again with the new sheets, and sends the report. It works on the data already collected, waits for a collection in progress, and runs even when École Directe failed. The batch carries the sheets, the answers to the parent's requests and instructions, the agent's rule proposals, the list of rules and the weekly review. Between evenings, the explanation timer makes one signed call every 5 minutes, more when it has an explanation or a requested sheet to send.
 
@@ -176,7 +176,7 @@ Environment="OLLAMA_KEEP_ALIVE=5m"
 EOF
 sudo systemctl daemon-reload && sudo systemctl restart ollama
 ollama pull ministral-3:8b-instruct-2512-q4_K_M
-ollama pull qwen3.5:4b-q4_K_M
+ollama pull qwen3.5:9b-q4_K_M     # the judge, evening and night (6.6 GB)
 ollama pull bge-m3
 uv run skoolathome llm bench      # reading and writing speed, memory, per model
 ```
@@ -278,7 +278,7 @@ uv run skoolathome collect --publish          # École Directe, then the home pa
 uv run skoolathome evening                    # the real one: sheets, publish, report
 ```
 
-Then the timers: the École Directe collection at 7:15 and 18:30, the evening run at 20:30, the explanations every 5 minutes from 7:00 to 22:00, the quality of the day before at 0:30, and the rule proposals on Saturday morning. Without the collection timer, nothing reads École Directe: the home page then keeps the data of the last collection run by hand. The quality timer needs the night judge once: `ollama pull qwen3.5:9b-q4_K_M` (6.6 GB; without it, the page shows the code's figures only). Then, after the night's reading, the laptop goes to sleep, unless a desktop session is in use or it is past 7:00. `skoolathome setup` installs them with your clone's path. By hand:
+Then the timers: the École Directe collection at 7:15 and 18:30, the evening run at 20:30, the explanations every 5 minutes from 7:00 to 22:00, the quality of the day before at 0:30, and the rule proposals on Saturday morning. Without the collection timer, nothing reads École Directe: the home page then keeps the data of the last collection run by hand. The quality timer uses the judge's model, already pulled (`qwen3.5:9b-q4_K_M`). Then, after the night's reading, the laptop goes to sleep, unless a desktop session is in use or it is past 7:00. `skoolathome setup` installs them with your clone's path. By hand:
 
 ```bash
 mkdir -p ~/.config/systemd/user

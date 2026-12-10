@@ -293,11 +293,11 @@ def scores_of(made: Made, quality: SheetQuality) -> list[tuple[str, float, str]]
     return found
 
 
-def send_scores(conn: psycopg.Connection, day: date, quality: QualityReport) -> int:
-    """The figures of each sheet on its trace. Langfuse stopped: nothing is marked, the next night
-    sends them."""
+def send_scores(conn: psycopg.Connection, day: date, quality: QualityReport) -> int | None:
+    """The figures of each sheet on its trace, and how many were sent: 0 when every sheet of the day
+    was abandoned. Langfuse stopped: None, nothing is marked, the next night sends them."""
     if tracing.client() is None or not tracing.reachable():
-        return 0
+        return None
     by_id = {s.id: s for s in quality.sheets}
     sent = 0
     for made in made_on(conn, day):

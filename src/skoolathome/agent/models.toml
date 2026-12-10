@@ -17,20 +17,29 @@ quantization = "Q4_K_M"
 temperature = 0.3
 max_tokens = 4096
 
-# Checks what the code cannot (T17). Another family than the generator, on purpose.
+# Checks what the code cannot (T17). Another family than the generator, on purpose. At least as
+# strong as the generator: until 2026-12-10 it was qwen3.5:4b, smaller than the generator, and on
+# the 8 sheets it judged in December it refused 7 good questions as « organisation de la classe »
+# and passed the symmetry test of 2026-12-03 with an empty, looping verdict (« M m_m____… »)
+# while 4 of its questions were wrong (BC = 2 cm invented). The 9B on the same 8 sheets: the
+# errors found, those refusals gone, 1.5 to 2.5 minutes a sheet, 6 for a 45-minute test. On the
+# processor, like the night judge (see below: the Intel driver). Without thinking: Qwen 3.5
+# thinks by default, it would cost minutes for nothing.
 [judge]
-model = "qwen3.5:4b-q4_K_M"
+model = "qwen3.5:9b-q4_K_M"
 family = "qwen"
 quantization = "Q4_K_M"
 temperature = 0.0
-max_tokens = 1024
-reasoning_effort = "none"  # Qwen 3.5 thinks by default: off, it would cost minutes for nothing
+max_tokens = 2048
+reasoning_effort = "none"
+num_gpu = 0
+context = 8192
 
 [night_judge]
 # Reads again, after midnight, every sheet made the day before (skoolathome quality, its own
-# timer): a bigger model than the evening's judge, slow but with the night to work. The evening's
-# judge (qwen 4B) let wrong corrections through on a symmetry sheet: « the image of a line by a
-# central symmetry is not always parallel ». Another family than the generator, on purpose. To
+# timer), with the night to work. The same model as the evening's judge since 2026-12-10, with
+# its own prompt (is the answer right, does it help for the test): a sheet it reads again was
+# already passed by it, so it finds less. Another family than the generator, on purpose. To
 # install once: ollama pull qwen3.5:9b-q4_K_M (6.6 GB). Bigger and slower, if need be:
 # qwen3:14b-q4_K_M (9.3 GB), mistral-small3.2:24b (15 GB, the generator's family). On the
 # processor: the Intel driver resets any computation on the graphics card longer than 7.5

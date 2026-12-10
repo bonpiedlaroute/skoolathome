@@ -55,11 +55,15 @@ from skoolathome.agent import (
 from skoolathome.agent.checkpoints import checkpointer
 from skoolathome.agent.embeddings import EmbeddingError
 from skoolathome.agent.llm import ModelError
-from skoolathome.collectors.ecoledirecte.attachments import AttachmentSource, lesson_pages
+from skoolathome.collectors.ecoledirecte.attachments import (
+    AttachmentSource,
+    lesson_pages,
+)
 from skoolathome.evaluation import cases as eval_cases
 from skoolathome.evaluation import changes, weekly
 from skoolathome.evaluation.cases import retrieval_cases
 from skoolathome.material import index, search
+from skoolathome.material.extract import tidy
 from skoolathome.rules import assessments, calibration
 from skoolathome.rules import inputs as plan_inputs
 from skoolathome.rules import plan as planning
@@ -897,19 +901,21 @@ def _sources(conn: psycopg.Connection, student_id: str, task: dict) -> tuple[dic
               for n, key in enumerate(photos, start=1)}
     labels |= {lesson.key: f"ton cours du {fr_day(lesson.day)}" for lesson in found if lesson.key in kept}
     # The teacher's own document, attached to the lesson in École Directe (T25), before any search.
+    # The pages are tidied first (blanks, empty lines, labels of figures): the model loops on them.
     for key, label_, _, page_text in lesson_pages(conn, student_id, task["lessons"]):
         if budget < 300:
             break
-        text = page_text[:min(PAGE_CHARS, budget)]
-        sources[key], labels[key] = text, label_
-        budget -= len(text)
+        text = tidy(page_text)[:min(PAGE_CHARS, budget)]
+        if text:
+            sources[key], labels[key] = text, label_
+            budget -= len(text)
     for page in task.get("pages", []):
         if budget < 300:
             break
         if page["key"] in sources:
             continue  # already there, as the teacher's attachment
-        text = search.page_text(conn, page["document_id"], page["page"])[:min(PAGE_CHARS, budget)]
-        if text.strip():
+        text = tidy(search.page_text(conn, page["document_id"], page["page"]))[:min(PAGE_CHARS, budget)]
+        if text:
             sources[page["key"]], labels[page["key"]] = text, page["label"]
             budget -= len(text)
     return sources, labels
@@ -974,6 +980,12 @@ def _context(task: dict, sources: dict[str, str], overview: str = "", labels: di
         lines.append("Des pages de documents sont jointes (sources [doc:…]) : elles complètent la séance."
                      + (" En mathématiques, n'en reprends pas les nombres : seulement la notion et la méthode."
                         if task["computational"] else ""))
+    if any(key.startswith("doc:") and "…" in text.split() for key, text in sources.items()):
+        # A booklet with blanks (extract.tidy): the model filled them in its quotes, which the
+        # citation guard then refused, three times (maths, 2026-12-08).
+        lines.append("Dans les documents, « … » est un blanc que l'élève complète en classe. Ne cite jamais une "
+                     "phrase qui contient « … » et ne remplis jamais le blanc dans une citation : cite seulement "
+                     "des phrases complètes, recopiées telles quelles.")
     return "\n".join(lines)
 
 

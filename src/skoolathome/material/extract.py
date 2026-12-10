@@ -6,6 +6,7 @@ Tesseract in French, installed on the laptop (sudo apt install ocrmypdf tesserac
 
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -17,6 +18,54 @@ IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 SUPPORTED_SUFFIXES = {".pdf"} | IMAGE_SUFFIXES
 MIN_PAGE_CHARS = 30  # fewer characters: a scanned page, without a text layer
 OCR_TIMEOUT_SECONDS = 600
+
+_BLANK = re.compile(r"(?:[.…_][ \t]?){3,}")  # « l'abscisse de A est ……… »: a blank to fill in
+_SPACES = re.compile(r"[ \t  ]+")
+LABEL_CHARS = 6  # « O », « +1 », « -3,5 »: the labels of a figure, one per line in the text layer
+LABEL_RUN = 3
+
+
+def tidy(text: str) -> str:
+    """A page as the model should read it. The text layer of a worksheet is full of empty lines
+    (the room left to write), dotted blanks and the labels of its figures, one per line. A small
+    model asked for JSON copies that rhythm and loops on it: Ollama cuts a reply after 30 empty
+    or identical words in a row (« token repeat limit »), or it runs until the timeout. Each blank
+    becomes one « … », empty lines one at most, a run of labels one line. The words are unchanged:
+    a quote copied from the tidy text is found in it (the citation guard ignores spaces and dots)."""
+    lines = [_SPACES.sub(" ", _BLANK.sub(" … ", line)).strip() for line in text.splitlines()]
+    out: list[str] = []
+    labels: list[str] = []
+
+    def flush() -> None:
+        if len(labels) >= LABEL_RUN:
+            out.append(" ".join(labels))
+        else:
+            out.extend(labels)
+        labels.clear()
+
+    bullet = ""
+    for line in lines:
+        if line in _BULLETS:  # « - » alone, its item on the next line
+            flush()
+            bullet = line
+            continue
+        if bullet and line:
+            line, bullet = f"{bullet} {line}", ""
+        if line and len(line) <= LABEL_CHARS and line != "…":
+            labels.append(line)
+            continue
+        if not line and labels:
+            continue  # an empty line between two labels of the same figure
+        flush()
+        if line == "…" and out and out[-1] == "…":
+            continue  # lines left to write the answer: one blank
+        if line or (out and out[-1]):
+            out.append(line)
+    flush()
+    return "\n".join(out).strip()
+
+
+_BULLETS = {"-", "–", "•", "●", "▪", "*"}
 
 
 class ExtractionError(Exception):

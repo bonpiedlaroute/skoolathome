@@ -97,6 +97,22 @@ def test_without_ocrmypdf_the_error_says_what_to_install(tmp_path, monkeypatch):
         extract.extract(tmp_path / "notes.docx")
 
 
+WORKSHEET = (" \nChapitre 5 \n \n \n \nSur cette droite graduée d’origine O : l’abscisse du point A notée ………est égale "
+             "à …….  \n \n \n \n- \nle premier nombre lu sur l’axe horizontal appelé …………………………. \n"
+             "1- Quelle est la fonction d’usage d’un pont ?\n……………………\n………………………\n……………\n"
+             + " \n" * 40 + "0 \n+1 \n \n+3 \n5,2 \n-2 \nO \nI \nA \n-3,5 \n")
+
+
+def test_a_worksheet_is_tidied_before_the_model_reads_it():
+    tidy = extract.tidy(WORKSHEET)
+    assert tidy == ("Chapitre 5\n\nSur cette droite graduée d’origine O : l’abscisse du point A notée … est égale à …\n\n"
+                    "- le premier nombre lu sur l’axe horizontal appelé …\n1- Quelle est la fonction d’usage d’un pont ?\n…\n\n"
+                    "0 +1 +3 5,2 -2 O I A -3,5")
+    assert "\n\n\n" not in tidy and "……" not in tidy
+    assert extract.tidy(" \n \n\t\n") == "" and extract.tidy("") == ""
+    assert extract.tidy("Il pleut... puis il fait beau.") == "Il pleut … puis il fait beau."
+
+
 # ------------------------------------------------------------------- drop folder
 
 

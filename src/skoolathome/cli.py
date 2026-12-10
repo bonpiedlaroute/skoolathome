@@ -61,6 +61,15 @@ def cmd_collect(args: argparse.Namespace) -> int:
                 _collection_failed(reason)
             sys.exit(reason[:1].upper() + reason[1:] + ".")
         device = Device(conf["cn"], conf["cv"]) if conf.get("cn") and conf.get("cv") else None
+        from urllib.parse import urlparse
+
+        from skoolathome import network
+        from skoolathome.collectors.ecoledirecte.client import API_URL
+
+        # Just woken up: the Wi-Fi comes back a few seconds after the timer fires.
+        if not network.wait_for(urlparse(API_URL).hostname):
+            sys.exit(f"Pas de réseau depuis {network.WAIT_SECONDS // 60} minutes : École Directe n'a pas été "
+                     "appelé, la prochaine collecte prendra le relais.")
         client, pause = EcoleDirecteClient(conf["username"], conf["password"], device), 1.0
     try:
         with locks.collection(), _connect() as conn:
@@ -1314,8 +1323,9 @@ def cmd_quality(args: argparse.Namespace) -> int:
         figure = f"{sheet.score} %" if sheet.score is not None else ("abandon" if sheet.status == "abstained" else "—")
         print(f"  {figure:>8}  {sheet.subject} · {sheet.title or sheet.reason[:80]}")
     if models:
-        print(f"Langfuse : {sent} score(s) envoyé(s)" if sent else
-              "Langfuse arrêté : les scores partiront la prochaine nuit (deploy/langfuse/langfuse.sh start).")
+        print("Langfuse arrêté : les scores partiront la prochaine nuit (deploy/langfuse/langfuse.sh start)."
+              if sent is None else f"Langfuse : {sent} score(s) envoyé(s)"
+              + (" (aucune fiche faite ce jour-là, rien à relire)" if not sent else ""))
         tracing.flush()
     if args.publish:
         sessions = _api_sessions()

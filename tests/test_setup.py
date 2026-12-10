@@ -127,7 +127,8 @@ def test_the_models_ollama_lacks(monkeypatch):
         return httpx.Response(200, json={"models": have}, request=httpx.Request("GET", url))
 
     required, optional = setup.missing_models(get)
-    assert required == [models["judge"].model] and models["night_judge"].model in optional
+    assert required == [models["judge"].model]
+    assert models["night_judge"].model not in optional  # the judge's model: asked once, as required
     assert models["vision"].model not in optional  # the same as the generator: already there
     step = setup.check_models(get)
     assert not step.ok and f"ollama pull {models['judge'].model}" in step.todo

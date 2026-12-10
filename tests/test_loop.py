@@ -83,6 +83,17 @@ def test_the_target_difficulty_reaches_the_generator():
     assert "Difficulté" not in _context({k: v for k, v in task.items() if k != "difficulty"}, {})
 
 
+def test_the_generator_is_told_not_to_quote_a_blank():
+    from skoolathome.agent.graph import _context
+    from skoolathome.material.extract import tidy
+
+    task = {"kind": "exercises", "subject": "Mathématiques", "computational": True}
+    booklet = tidy("La valeur absolue d’un nombre relatif …………………… \nzéro. \n")
+    assert "« … » est un blanc" in _context(task, {"doc:18:p1": booklet})
+    assert "blanc" not in _context(task, {"doc:18:p1": "La valeur absolue est la distance à zéro."})
+    assert "blanc" not in _context(task, {"lesson:x": "Exercices … p 115"})  # only the documents
+
+
 # --------------------------------------------------------------------- search (T31)
 
 
