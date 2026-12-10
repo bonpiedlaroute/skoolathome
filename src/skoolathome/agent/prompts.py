@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from skoolathome import family
 from skoolathome.agent import tracing
 
 PROMPTS_DIR = Path(__file__).parent / "prompts"
@@ -36,7 +37,10 @@ class Prompt:
         return f"v{self.version}" if self.version is not None else "local"
 
     def compile(self, **variables: object) -> list[dict[str, str]]:
-        """Fill the {{variables}}. A missing variable is an error, not an empty string."""
+        """Fill the {{variables}}. A missing variable is an error, not an empty string. The child's
+        level ({{niveau}}, {{etablissement}}) is filled in by default, from the family's settings."""
+        variables = {**family.prompt_variables(), **variables}
+
         def fill(match: re.Match) -> str:
             return str(variables[match.group(1)])
 

@@ -36,6 +36,23 @@ export function dayTitle(iso: string, today: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** « Hier », « Avant-hier », « Aujourd'hui », « Demain », else « Lundi 16 novembre ». */
+export function agendaTitle(iso: string, today: string): string {
+  const offset = daysFrom(today, iso);
+  if (offset === -1) return "Hier";
+  if (offset === -2) return "Avant-hier";
+  return dayTitle(iso, today);
+}
+
+/** The day the agenda opens on: the one asked for, else today, else the last school day before
+ * (« what did they do on Friday? »), else the first one to come. */
+export function agendaStart(days: string[], today: string, wanted: string | null = null): string | null {
+  if (wanted && days.includes(wanted)) return wanted;
+  if (days.includes(today)) return today;
+  const before = days.filter((d) => d < today);
+  return before.length ? before[before.length - 1] : (days[0] ?? null);
+}
+
 /** « lun. 16 » */
 export function shortDay(iso: string): string {
   return noon(iso).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" });

@@ -1,5 +1,5 @@
 # The graph of proposals (T28): once a week, the teachers' habits seen in the data become rules
-# for the parent to authorize. No model: a few seconds. Edit WorkingDirectory to your clone.
+# for the parent to authorize. No model: a few seconds. `skoolathome setup` writes your clone's path.
 [Unit]
 Description=skoolathome rule proposals
 After=network-online.target

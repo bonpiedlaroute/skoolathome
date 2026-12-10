@@ -110,6 +110,35 @@ class HomeSuggestion(Strict):
     request: HomeRequest
 
 
+class AgendaHomework(Strict):
+    """Work due that day, as the teacher wrote it (« Travail à faire »)."""
+
+    text: str = Field(max_length=900)
+    given_on: date | None = None
+    done: bool = False                 # ticked on École Directe
+    test: bool = False                 # announces a test
+    documents: list[HomeDocument] = Field(default=[], max_length=12)
+
+
+class AgendaSubject(Strict):
+    """One subject on one day: what was done in class, and the work due that day."""
+
+    subject_code: str = Field(max_length=20)
+    subject: str = Field(max_length=60)
+    lesson: str = Field(default="", max_length=1600)  # « Contenu de séance », as written
+    documents: list[HomeDocument] = Field(default=[], max_length=12)
+    links: list[HomeLink] = Field(default=[], max_length=10)
+    homework: list[AgendaHomework] = Field(default=[], max_length=8)
+
+
+class AgendaDay(Strict):
+    """A school day of the agenda, past or to come: its lessons, then subject by subject."""
+
+    day: date
+    slots: list[HomeSlot] = Field(default=[], max_length=20)
+    subjects: list[AgendaSubject] = Field(default=[], max_length=20)
+
+
 class Home(Strict):
     generated_at: datetime
     collected_at: datetime | None = None  # the École Directe collection it comes from
@@ -119,3 +148,5 @@ class Home(Strict):
     grades: list[HomeSubjectGrades] = Field(default=[], max_length=30)
     averages: HomeAverages | None = None
     suggestions: list[HomeSuggestion] = Field(default=[], max_length=40)
+    # The whole notebook, day by day: the last two weeks and the next two (« Agenda »).
+    agenda: list[AgendaDay] = Field(default=[], max_length=40)

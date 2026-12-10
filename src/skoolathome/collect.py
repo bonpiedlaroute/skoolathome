@@ -9,7 +9,11 @@ from pathlib import Path
 import psycopg
 
 from skoolathome.collectors.ecoledirecte import attachments
-from skoolathome.collectors.ecoledirecte.client import API_VERSION, EcoleDirecteError, TwoFactorRequired
+from skoolathome.collectors.ecoledirecte.client import (
+    API_VERSION,
+    EcoleDirecteError,
+    TwoFactorRequired,
+)
 from skoolathome.collectors.ecoledirecte.source import (
     AccessRefused,
     EcoleDirecteSource,
@@ -24,6 +28,7 @@ class RunResult:
     run_id: int
     status: str  # ok | partial | two_factor_required | failed
     student_id: str | None = None
+    student: dict | None = None  # as École Directe gives it: first name, class
     counts: dict = field(default_factory=dict)
     errors: list = field(default_factory=list)
 
@@ -60,7 +65,7 @@ def collect(
         # One login attempt, no answerer: a two-factor request stops the run. Never a retry.
         client.connect()
         student = pick_student(client.students(), student_id)
-        result.student_id = str(student["id"])
+        result.student_id, result.student = str(student["id"]), student
         version = getattr(client, "version", API_VERSION)
 
         def keep_raw(kind: str, ref: str, body: dict) -> None:

@@ -22,7 +22,7 @@ ROLE = "vision"
 TIMEOUT_SECONDS = 900  # about 3 minutes measured for a photo; much more means a stuck engine
 
 PROMPT = (
-    "Voici la photo d'une page de cours d'un élève de 5e : un polycopié imprimé ou une page de cahier, "
+    "Voici la photo d'une page de cours d'un élève : un polycopié imprimé ou une page de cahier, "
     "souvent complété à la main par l'élève. Recopie mot pour mot tout le texte de la page, imprimé et "
     "manuscrit, dans l'ordre de lecture. Garde les titres et la numérotation. Écris le texte manuscrit à sa "
     "place, sans les pointillés. Ne décris pas les figures, n'ajoute rien, ne corrige rien, ne résume rien. "

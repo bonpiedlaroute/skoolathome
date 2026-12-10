@@ -4,7 +4,7 @@ Revision sheets for French *collège* students, built every evening from what th
 
 - **Grounded in the course.** Every question quotes the lesson or the textbook page it comes from. Deterministic guards check every quote, answer and computation. A judge model from another family then reads each sheet. When the agent cannot make a sheet that passes, it abstains and says why.
 - **Private by design.** École Directe credentials, lesson texts and model calls stay on the Linux desktop. Only two things go online, with no surname: the finished sheets, and the home page (timetable, tests, grades, the first lines of recent lessons, and the files and links the teachers attached to them).
-- **One home page.** It shows tomorrow's lessons (Monday's on a Friday) and the tests within three days. It shows the general average against the class's, then the latest grade and the average of each subject against the class. It suggests the sheets to do before the coming lessons and tests, from what the teachers wrote once each lesson was over, with the teachers' files and links to go further.
+- **One home page.** It shows tomorrow's lessons (Monday's on a Friday) and the tests within three days. It shows the general average against the class's, then the latest grade and the average of each subject against the class. It suggests the sheets to do before the coming lessons and tests, from what the teachers wrote once each lesson was over, with the teachers' files and links to go further. Its agenda gives the whole notebook day by day, two weeks back and two weeks ahead: the lessons of the day, what was done in class, and the work due.
 - **A sheet on request.** The parent asks for a sheet from the PWA; the Linux desktop makes it within minutes if it is on, and a notification says when it is ready. When the course is only in the notebook (a handout completed in class), the parent adds photos of it: the Linux desktop reads them, the parent checks the text, and the sheet is written from it first.
 - **Done on a tablet**, alone (instant correction, hints) or together with a parent (✓ ~ ✗ ratings, parent guide). A question not understood gets its own explanation, from the lesson, within minutes while the computer is on. The parent can ask for a sheet, give instructions in plain French, accept the rules the agent proposes from the teachers' habits, and annotate a few sheets each week.
 - **Measured.** Every sheet has a Langfuse trace, and real answers and reports come back to that trace. A reference set (`make eval`) blocks any prompt or model change that makes the sheets less correct, the search less precise, the instructions misread, or the judge disagree with the parent. Every change is written in a journal, watched for two weeks, and undone in one command (`evals/PROCEDURE.md`). The difficulty of each subject follows the child's success when working alone.
@@ -99,7 +99,7 @@ flowchart LR
 | Ollama | Linux desktop | All model calls go through its OpenAI-compatible API: changing the engine is a configuration file. `src/skoolathome/agent/engines/` holds llama.cpp (Vulkan iGPU, or processor only) and OpenVINO (iGPU, NPU), compared with the same model by `make eval` and `skoolathome engines compare`. |
 | App database | Linux desktop, Docker | Postgres with pgvector, separate from Langfuse's, so Langfuse can be wiped without touching the student's data. |
 | Langfuse | Linux desktop, Docker | One trace per sheet, with the subject, the rule, the format, the model and the prompt versions. It also holds the guard and judge scores, the real feedback, the managed prompts with their `production` and `staging` labels, the reference datasets and the `make eval` experiments. Stopped outside the evening run, it frees 3 to 4 GB of RAM. |
-| Remote signer | Railway | [nostr-remote-signer](https://github.com/bonpiedlaroute/nostr-remote-signer): the Linux desktop never holds the key that the API trusts. Every call to the API is a NIP-98 event signed through NIP-46, and the signer only signs that event kind. |
+| Remote signer | Railway, optional | [nostr-remote-signer](https://github.com/bonpiedlaroute/nostr-remote-signer): the Linux desktop never holds the key that the API trusts. Without it, the Linux desktop signs with its own key (`~/.config/skoolathome/agent-key.json`, mode 600). Every call to the API is a NIP-98 event signed through NIP-46, and the signer only signs that event kind. |
 | API and PWA | Vercel, Neon | FastAPI functions and the Svelte app. Devices pair with a one-time code and keep an HttpOnly session cookie. The Linux desktop authenticates with NIP-98. Web Push carries the evening report, the weekly review and the finished sheets. Each sheet downloads as a PDF made on demand (fpdf2, DejaVu fonts, formulas written as text), with room to answer and the correction on its own page, by a link signed for two days. The parent can remove a sheet from every list (« Retirer », undone by `POST /api/sheets/<id>/restore`); its answers are kept. Sheets whose date has passed are folded under « Fiches passées ». A request can bring up to 6 photos of the notebook, made 1024 pixels in JPEG on the phone; they stay online only until the Linux desktop has read them (7 days at most). |
 | Quality of the day before | Linux desktop | At 0:30, every sheet of the day before, published or given up, is read again by a bigger model than the evening's judge (`[night_judge]` in `models.toml`, on the processor: the Intel driver resets any computation on the graphics card longer than 7.5 seconds), six questions at a time: is the answer right, is it in the course, does it help for the test, can it be done as written. With the code's figures (duration asked and obtained, questions left out, tries, why a sheet was given up) and what the child did. The report goes to the parent's page « Qualité » (a trend of the last days, then each sheet with its faulty questions) and as `night.*` scores to each sheet's trace in Langfuse. The night judge reads until 7:00 only; a sheet read once is not read again. |
 
@@ -107,13 +107,34 @@ Each evening, the collection sends the home page with its new files. Then the ev
 
 ## Installation
 
-This is a single-family setup: one Linux desktop, one student, a few devices. Budget an afternoon.
+One installation per family: its own Linux desktop and models, its own online database and site, one child, a few devices. The École Directe password and the child's data stay with the family; nobody else holds them. Budget an afternoon.
+
+### The short way
+
+```bash
+git clone https://github.com/bonpiedlaroute/skoolathome.git && cd skoolathome
+uv sync && (cd web && npm ci)
+uv run skoolathome setup            # step by step; run it again at any time
+uv run skoolathome setup --check    # what is done, what is left (exit 1 while something is left)
+```
+
+`setup` asks before it changes anything outside `~/.config/skoolathome`. In order, it:
+
+1. starts the local database (Docker) and migrates it;
+2. logs in to École Directe once, answers the security question in the terminal, and picks the child when the account has several. The class sets the level of the sheets (« 5EME A » gives 5e sheets). Each collection updates it, so a new school year needs nothing;
+3. downloads the models Ollama lacks;
+4. makes the key this desktop signs with, unless a remote signer is set up;
+5. prints the variables to paste in Vercel, with fresh secrets, then saves the site's address and migrates the online database;
+6. reads École Directe once;
+7. installs the timers with this clone's path, and enables them if you agree.
+
+Ollama itself, Docker, the Vercel project and its Neon database are installed by hand, as below. The sections below are the same steps by hand.
 
 ### What you need
 
 - **A Linux desktop that stays on in the evening**, with 16 GB of RAM at least (32 GB is comfortable: the generator takes about 6 GB, Langfuse 3 to 4 GB). Developed on Ubuntu 22.04 with an Intel Core Ultra 5 125U and no discrete GPU: a sheet takes 7 to 10 minutes.
 - **Docker** with Compose, [uv](https://docs.astral.sh/uv/), Node.js 20 or later, git, openssl.
-- **Accounts**: an École Directe parent account, GitHub, [Vercel](https://vercel.com) (Hobby plan, with its Neon integration), [Railway](https://railway.com).
+- **Accounts**: an École Directe parent account, GitHub, [Vercel](https://vercel.com) (Hobby plan, with its Neon integration). Optional: [Railway](https://railway.com), for the remote signer.
 - Optional, for scanned documents: `sudo apt install ocrmypdf tesseract-ocr-fra`.
 
 ### 1. Code and local database
@@ -138,7 +159,7 @@ uv run skoolathome collect
 uv run skoolathome summary                  # upcoming tests and lessons, without any model
 ```
 
-The credentials are stored in `~/.config/skoolathome/ecoledirecte.json` (mode 600). The model never sees them.
+The credentials are stored in `~/.config/skoolathome/ecoledirecte.json` (mode 600). The model never sees them. The child and the class are in `~/.config/skoolathome/family.json`: the collection works for that child (`--student` otherwise), and the prompts say « un élève de 5e » for a 5EME class. `skoolathome setup` writes both.
 
 ### 3. Local models
 
@@ -173,7 +194,17 @@ uv run skoolathome llm try           # a first traced call: it prints the trace 
 
 The login is `parent@skoolathome.local`, and the password is `LANGFUSE_PASSWORD` in `langfuse.env`. Everything works without Langfuse: tracing is then off, and the local copies of the prompts are used.
 
-### 5. Remote signer on Railway
+### 5. Who signs the calls to the API
+
+The simple way: the Linux desktop signs with its own key.
+
+```bash
+uv run skoolathome signer local-key      # prints SKOOLATHOME_AGENT_PUBKEY=npub1… for Vercel
+```
+
+The key is kept in `~/.config/skoolathome/agent-key.json` (mode 600). Anyone who can read it can publish to this family's site, and nothing more. `--replace` makes a new one; put its npub in Vercel and redeploy.
+
+The safer way, optional: a remote signer on Railway, so that the desktop never holds the key. When `~/.config/skoolathome/bunker.json` exists, it signs instead of the local key.
 
 ```bash
 docker build -t skoolathome-bunker deploy/railway
@@ -212,7 +243,7 @@ The passphrase is the root of trust: anyone with access to the Railway project c
 
 | Variable | Value |
 |---|---|
-| `SKOOLATHOME_AGENT_PUBKEY` | the agent's identity, `npub1…` (step 5) |
+| `SKOOLATHOME_AGENT_PUBKEY` | the desktop's key or the bunker's identity, `npub1…` (step 5) |
 | `SKOOLATHOME_VAPID_PUBLIC_KEY`, `SKOOLATHOME_VAPID_PRIVATE_KEY` | from `uv run skoolathome api vapid-keys` |
 | `CRON_SECRET` | `openssl rand -hex 32` |
 | `SKOOLATHOME_BOOTSTRAP_CODE` | optional: pairs the first parent device without the Linux desktop (`uv run skoolathome api bootstrap-code`) |
@@ -247,10 +278,13 @@ uv run skoolathome collect --publish          # École Directe, then the home pa
 uv run skoolathome evening                    # the real one: sheets, publish, report
 ```
 
-Then the timers: the École Directe collection at 7:15 and 18:30, the evening run at 20:30, the explanations every 5 minutes from 7:00 to 22:00, the quality of the day before at 0:30, and the rule proposals on Saturday morning. Without the collection timer, nothing reads École Directe: the home page then keeps the data of the last collection run by hand. The quality timer needs the night judge once: `ollama pull qwen3.5:9b-q4_K_M` (6.6 GB; without it, the page shows the code's figures only). Then, after the night's reading, the laptop goes to sleep, unless a desktop session is in use or it is past 7:00. **Edit `WorkingDirectory` in the five `deploy/systemd/*.service` files** to your clone's path, and:
+Then the timers: the École Directe collection at 7:15 and 18:30, the evening run at 20:30, the explanations every 5 minutes from 7:00 to 22:00, the quality of the day before at 0:30, and the rule proposals on Saturday morning. Without the collection timer, nothing reads École Directe: the home page then keeps the data of the last collection run by hand. The quality timer needs the night judge once: `ollama pull qwen3.5:9b-q4_K_M` (6.6 GB; without it, the page shows the code's figures only). Then, after the night's reading, the laptop goes to sleep, unless a desktop session is in use or it is past 7:00. `skoolathome setup` installs them with your clone's path. By hand:
 
 ```bash
-cp deploy/systemd/skoolathome-*.service deploy/systemd/skoolathome-*.timer ~/.config/systemd/user/
+mkdir -p ~/.config/systemd/user
+for f in deploy/systemd/skoolathome-*.service deploy/systemd/skoolathome-*.timer; do
+  sed -e "s#%h/boulot/dev/skoolathome#$PWD#" -e "s#%h/.local/bin/uv#$(command -v uv)#" "$f" > ~/.config/systemd/user/"$(basename "$f")"
+done
 systemctl --user daemon-reload
 systemctl --user enable --now skoolathome-collect.timer skoolathome-evening.timer skoolathome-explain.timer skoolathome-quality.timer skoolathome-proposals.timer
 loginctl enable-linger "$USER"                # so the user timers run without an open session
@@ -260,6 +294,8 @@ loginctl enable-linger "$USER"                # so the user timers run without a
 
 | Command | What it does |
 |---|---|
+| `skoolathome setup [--check]` | install for a family, step by step; `--check` says what is done and what is left |
+| `skoolathome signer local-key [--replace]` | the key this desktop signs with when there is no remote signer; prints its npub for Vercel |
 | `skoolathome evening [--collect] [--no-publish] [--restart]` | the evening run, on the data already collected; `--collect` collects first, before Ollama is asked; resumes an interrupted run of the same day |
 | `skoolathome ask maths les fractions égales --revision [--minutes 45] --now` | a sheet on demand, made and published now (also from the PWA, where the parent picks a duration from 10 minutes to an hour) |
 | `skoolathome instructions add "…"` / `instructions sync` | an instruction in plain French; read the ones written in the PWA now |

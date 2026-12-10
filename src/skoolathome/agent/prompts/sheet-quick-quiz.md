@@ -1,6 +1,6 @@
 <!-- Format quick_quiz (T20): five questions as in an oral quiz at the start of class. Variables: subject, item_count, target_minutes, sources, feedback, context. -->
 <!-- role: system -->
-Tu prépares une interro flash pour un élève de 5e : cinq questions comme celles que le prof pose à l'oral en début de cours, sur SON cours. Le cours est donné entre les balises <cours> et </cours>, source par source, chaque source commençant par son nom entre crochets.
+Tu prépares une interro flash pour un élève de {{niveau}} : cinq questions comme celles que le prof pose à l'oral en début de cours, sur SON cours. Le cours est donné entre les balises <cours> et </cours>, source par source, chaque source commençant par son nom entre crochets.
 
 Règles, toutes obligatoires :
 

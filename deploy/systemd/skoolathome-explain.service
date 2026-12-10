@@ -2,7 +2,7 @@
 # makes the sheets the parent asked for from the PWA: 7 to 10 minutes for a short one, about an
 # hour for a test preparation of 45 minutes to an hour (written in parts): hence the timeout.
 # Run every few minutes by skoolathome-explain.timer. One NIP-98 signature when nothing waits.
-# Edit WorkingDirectory to your clone, like skoolathome-evening.service.
+# `skoolathome setup` writes WorkingDirectory and uv with your clone's paths (README, step 8).
 [Unit]
 Description=skoolathome explanations (« Je n'ai pas compris »)
 After=network-online.target

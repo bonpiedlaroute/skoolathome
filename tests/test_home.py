@@ -266,3 +266,51 @@ def test_a_file_name_travels_plain_in_the_signed_url():
     assert home.plain_name("Évolution des ponts.odp") == "Evolution-des-ponts.odp"
     assert home.plain_name("sans extension") == "sans-extension"
     assert home.plain_name("éé.png") == "ee.png" and home.plain_name("数学.png") == "document.png"
+
+
+# ------------------------------------------------------------------------------ the agenda
+
+
+def test_the_agenda_shows_each_day_as_the_notebook_does(conn, tmp_path):
+    """Friday 13: Thursday 12 is in the past, Monday 16 ahead; each day its lessons, what was done,
+    what is due."""
+    attached(conn, tmp_path)  # Thursday 12: maths, with its files and link; maths on Monday 16
+    slot(conn, 12, 8, "FRANC")
+    slot(conn, 12, 10, "MATHS")
+    slot(conn, 16, 8, "FRANC")
+    lesson(conn, 12, "HI-GE", "La ville au Moyen Âge\n\n\n\nLe beffroi")
+    homework(conn, 16, "FRANC", "Apprendre par coeur l'extrait de Renart avec M. DURAND", reason="flag")
+    homework(conn, 12, "MATHS", "ex 3 p 210")
+    lesson(conn, 1, "MATHS", "trop ancien")
+    conn.execute("UPDATE school.lessons SET day = '2026-10-29' WHERE source_id = 'l-MATHS-1'")  # 15 days before
+    page = home.compute(conn, STUDENT, day(13))
+
+    by = {d.day: d for d in page.agenda}
+    assert sorted(by) == [day(12), day(16)]
+    thursday = by[day(12)]
+    assert [s.subject_code for s in thursday.slots] == ["FRANC", "MATHS"]
+    # In the day's order: maths at 10:20; history, without a lesson in the timetable, after.
+    assert [s.subject_code for s in thursday.subjects] == ["MATHS", "HI-GE"]
+    maths, history = thursday.subjects
+    assert maths.lesson == "Symétrie centrale" and history.lesson == "La ville au Moyen Âge\n\nLe beffroi"
+    assert [d.sha256 for d in maths.documents] == [SHA, None] and maths.links[0].url.endswith("/abc")
+    assert [(h.text, h.test) for h in maths.homework] == [("ex 3 p 210", True)]
+    monday = by[day(16)]
+    assert [s.subject_code for s in monday.slots] == ["FRANC", "MATHS"]
+    [french] = monday.subjects  # maths on Monday: nothing written yet
+    assert french.homework[0].text.endswith("avec M. D.") and french.homework[0].given_on == day(10)
+    assert "DURAND" not in page.model_dump_json()
+    assert home._files(page) == {SHA}
+
+
+def test_a_long_lesson_is_cut_and_its_blank_lines_kept_once():
+    text = "Titre\n\n\n\nPartie 1\n" + "mot " * 600
+    written = home._written(text, [], 200)
+    assert written.startswith("Titre\n\nPartie 1\n") and written.endswith("…") and len(written) <= 200
+
+
+def test_a_file_of_the_agenda_that_cannot_go_online_is_shown_on_ecole_directe(conn, tmp_path):
+    attached(conn, tmp_path)
+    page = home.compute(conn, STUDENT, day(13))
+    hidden = home._without(page, {SHA})
+    assert not home._files(hidden)

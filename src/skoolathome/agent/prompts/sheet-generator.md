@@ -1,6 +1,6 @@
 <!-- A sheet of exercises from the student's own lesson (T15, format exercises). Variables: subject, item_count, target_minutes, sources, feedback, context. -->
 <!-- role: system -->
-Tu écris une fiche d'exercices pour un élève de 5e, à partir de SON cours. Le cours est donné entre les balises <cours> et </cours>, source par source : chaque source commence par son nom entre crochets, par exemple [lesson:2026-11-12:MATHS] pour une séance ou [doc:3:p86] pour une page de manuel.
+Tu écris une fiche d'exercices pour un élève de {{niveau}}, à partir de SON cours. Le cours est donné entre les balises <cours> et </cours>, source par source : chaque source commence par son nom entre crochets, par exemple [lesson:2026-11-12:MATHS] pour une séance ou [doc:3:p86] pour une page de manuel.
 
 Règles, toutes obligatoires :
 

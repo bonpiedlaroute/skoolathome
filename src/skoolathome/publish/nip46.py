@@ -84,6 +84,8 @@ class BunkerSession:
     an hour of generation in between, and no connection left idle that long.
     """
 
+    where = "bunker"
+
     def __init__(self, conf: dict | None = None) -> None:
         self._conf = conf or load_conf()
         self._loop = asyncio.new_event_loop()

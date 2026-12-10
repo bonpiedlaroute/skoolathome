@@ -29,6 +29,14 @@ def no_langfuse(monkeypatch):
     monkeypatch.setattr(tracing, "client", lambda: None)
 
 
+@pytest.fixture(autouse=True)
+def family_of_tests(monkeypatch):
+    """Tests see the same family whatever this laptop's ~/.config/skoolathome/family.json says."""
+    from skoolathome import family
+
+    monkeypatch.setattr(family, "read", lambda: {"student_id": 4242, "first_name": "Alex", "class_name": "5EME A"})
+
+
 @pytest.fixture
 def conn():
     """A fresh migrated database, dropped at the end. Skipped when Postgres is not running."""

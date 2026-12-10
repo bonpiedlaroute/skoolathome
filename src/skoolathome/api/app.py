@@ -766,8 +766,11 @@ def answer_explanation(
 
 
 def _home_files(body: dict) -> set[str]:
-    return {d["sha256"] for s in body.get("suggestions", []) for lesson in s.get("lessons", [])
-            for d in lesson.get("documents", []) if d.get("sha256")}
+    """The files the page shows: the suggestions' lessons, and the agenda's (two weeks back)."""
+    found = {d["sha256"] for s in body.get("suggestions", []) for lesson in s.get("lessons", [])
+             for d in lesson.get("documents", []) if d.get("sha256")}
+    return found | {d["sha256"] for day in body.get("agenda", []) for s in day.get("subjects", [])
+                    for d in s.get("documents", []) if d.get("sha256")}
 
 
 @app.put("/api/agent/home")

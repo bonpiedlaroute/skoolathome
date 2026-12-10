@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
 
+  import Agenda from "./components/Agenda.svelte";
   import Devices from "./components/Devices.svelte";
   import ExplanationView from "./components/ExplanationView.svelte";
   import Home from "./components/Home.svelte";
@@ -36,6 +37,11 @@
   const qualityDay = $derived.by(() => {
     const match = /^\/quality(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(route);
     return match ? (match[1] ?? "latest") : null;
+  });
+  // #/agenda (today, or the last school day) or #/agenda/2026-11-12: for the parent and the child
+  const agendaDay = $derived.by(() => {
+    const match = /^\/agenda(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(route);
+    return match ? (match[1] ?? "") : null;
   });
   const explanationId = $derived(/^\/explanation\/([^/]+)$/.exec(route)?.[1] ?? null);
 
@@ -116,6 +122,8 @@
   {#key explanationId}
     <ExplanationView id={decodeURIComponent(explanationId)} onexit={() => go("/")} onsheet={(sheetId) => go(sheetPath(sheetId))} />
   {/key}
+{:else if agendaDay !== null}
+  <Agenda day={agendaDay || null} onexit={() => go("/")} onday={(day) => go(`/agenda/${day}`)} />
 {:else if route === "/devices" && device.role === "parent"}
   <Devices onexit={() => go("/")} />
 {:else if route === "/requests" && device.role === "parent"}

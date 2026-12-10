@@ -284,6 +284,30 @@ export interface HomeSuggestion {
   request: { kind: RequestKind; focus: string };
 }
 
+// The agenda: the notebook day by day, two weeks back and two ahead (« Agenda »).
+export interface AgendaHomework {
+  text: string;
+  given_on: string | null;
+  done: boolean;
+  test: boolean;
+  documents: HomeDocument[];
+}
+
+export interface AgendaSubject {
+  subject_code: string;
+  subject: string;
+  lesson: string; // « Contenu de séance », as written
+  documents: HomeDocument[];
+  links: HomeLink[];
+  homework: AgendaHomework[]; // due that day
+}
+
+export interface AgendaDay {
+  day: string;
+  slots: HomeSlot[];
+  subjects: AgendaSubject[];
+}
+
 export interface HomePage {
   generated_at: string;
   collected_at: string | null;
@@ -293,6 +317,7 @@ export interface HomePage {
   grades: HomeSubjectGrades[];
   averages?: HomeAverages | null;
   suggestions: HomeSuggestion[];
+  agenda?: AgendaDay[]; // absent from pages sent before the agenda
 }
 
 export interface HomeSheet {

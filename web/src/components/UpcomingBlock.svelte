@@ -13,7 +13,7 @@
 
 <section class="card block" aria-labelledby="upcoming-title">
   <div class="head">
-    <span class="eyebrow">À venir</span>
+    <span class="eyebrow">À venir <a class="all" href="#/agenda">Agenda complet →</a></span>
     <h2 id="upcoming-title">{next ? dayTitle(next, today) : "Pas de cours prévu"}</h2>
     {#if next && dayTitle(next, today) === "Demain"}
       <span class="muted date">{new Date(`${next}T12:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</span>
@@ -66,6 +66,10 @@
     color: var(--accent);
   }
   h2 { margin: 0; font-size: 1.35rem; }
+  .all {
+    float: right; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 0.85rem;
+    color: var(--accent); text-decoration: none; padding: 0.2rem 0; min-height: 2rem;
+  }
   .date { font-size: 0.95rem; }
   h3 { font-size: 0.95rem; margin: 1.1rem 0 0.5rem; color: var(--muted); font-weight: 600; }
   .small { font-size: 0.88rem; margin: 0.2rem 0; }

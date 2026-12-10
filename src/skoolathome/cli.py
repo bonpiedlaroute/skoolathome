@@ -45,7 +45,7 @@ def cmd_collect(args: argparse.Namespace) -> int:
     waits for it. With --publish (the collect timer): the home page goes online with the new
     teachers' files, and a failure reaches the parent as an École Directe problem, apart from the
     evening's sheets."""
-    from skoolathome import locks, secrets
+    from skoolathome import family, locks, secrets
     from skoolathome.collect import collect
     from skoolathome.collectors.ecoledirecte.client import Device, EcoleDirecteClient
     from skoolathome.collectors.ecoledirecte.source import ReplayClient
@@ -64,14 +64,17 @@ def cmd_collect(args: argparse.Namespace) -> int:
         client, pause = EcoleDirecteClient(conf["username"], conf["password"], device), 1.0
     try:
         with locks.collection(), _connect() as conn:
-            result = collect(conn, client, student_id=args.student, today=today, pause=pause,
-                             download=not args.no_download)
+            result = collect(conn, client, student_id=args.student or family.student_id(), today=today,
+                             pause=pause, download=not args.no_download)
     except Exception as error:
         if args.publish:
             _collection_failed(f"collecte interrompue ({type(error).__name__} : {str(error)[:150]})")
         raise
     finally:
         client.close()
+    if result.student and not args.replay and family.remember(result.student):
+        print(f"Classe enregistrée : {result.student.get('class_name') or '?'} "
+              f"(niveau des fiches : {family.level().name})")
     print(f"Collecte n° {result.run_id} : {result.status}")
     files = result.counts.pop("attachments", None)
     for table, counts in result.counts.items():
@@ -284,23 +287,24 @@ def _embedder():
 
 
 def _api_sessions():
-    """A factory of signed API clients, one bunker session each; None when the API address or the
-    bunker token is missing."""
+    """A factory of signed API clients, one signing session each (the bunker, or the local key);
+    None when the API address or the means to sign is missing."""
     from contextlib import contextmanager
 
+    from skoolathome.publish import keys
     from skoolathome.publish.client import ApiClient, api_url
-    from skoolathome.publish.nip46 import BunkerSession, load_conf
 
     try:
-        url, conf = api_url(), load_conf()
+        url = api_url()
+        keys.check()
     except FileNotFoundError as error:
         print(f"Pas de publication ni de retours : {error}")
         return None
 
     @contextmanager
     def session():
-        with BunkerSession(conf) as bunker:
-            yield ApiClient(url, bunker)
+        with keys.session() as signer:
+            yield ApiClient(url, signer)
 
     return session
 
@@ -1805,15 +1809,17 @@ def cmd_api_set_url(args: argparse.Namespace) -> int:
 
 
 def _signed_api(action):
-    """Run `action(client)` in one bunker session, and say how many signatures it took."""
+    """Run `action(client)` in one signing session, and say how many signatures it took."""
+    from skoolathome.publish import keys
     from skoolathome.publish.client import ApiClient, ApiError, api_url
-    from skoolathome.publish.nip46 import BunkerSession, SigningRefused
+    from skoolathome.publish.nip46 import SigningRefused
 
     try:
-        with BunkerSession() as session:
-            result = action(ApiClient(api_url(), session))
-            print(f"({session.signatures} signature{'s' if session.signatures > 1 else ''} demandée"
-                  f"{'s' if session.signatures > 1 else ''} au bunker)")
+        url = api_url()
+        with keys.session() as session:
+            result = action(ApiClient(url, session))
+            plural = "s" if session.signatures > 1 else ""
+            print(f"({session.signatures} signature{plural} ({session.where}))")
             return result
     except FileNotFoundError as error:
         sys.exit(str(error))
@@ -1884,9 +1890,36 @@ def cmd_feedback(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Install the agent for a family, step by step; --check only says where the installation is."""
+    from skoolathome import setup
+
+    if args.check:
+        steps = setup.report()
+        setup.show(steps)
+        return 0 if all(step.ok for step in steps) else 1
+    return setup.guided()
+
+
+def cmd_signer_local_key(args: argparse.Namespace) -> int:
+    """The key this laptop signs with when there is no bunker: made once, kept in mode 600."""
+    from skoolathome.publish import keys
+
+    if keys.kind() == "bunker":
+        print("Le bunker est configuré : c'est lui qui signe (~/.config/skoolathome/bunker.json).")
+    npub = keys.new_local(replace=args.replace)
+    print(f"SKOOLATHOME_AGENT_PUBKEY={npub}")
+    print("À mettre dans les variables du projet Vercel (Settings, Environment Variables), puis redéployer.")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="skoolathome", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+
+    setup_ = commands.add_parser("setup", help="install the agent for a family, step by step")
+    setup_.add_argument("--check", action="store_true", help="only say what is done and what is left")
+    setup_.set_defaults(run=cmd_setup)
 
     db = commands.add_parser("db", help="local database").add_subparsers(dest="action", required=True)
     db.add_parser("migrate", help="apply pending migrations").set_defaults(run=cmd_db_migrate)
@@ -1969,7 +2002,11 @@ def main() -> None:
     serve.add_argument("--port", type=int, default=8000)
     serve.set_defaults(run=cmd_api_serve)
 
-    signer = commands.add_parser("signer", help="remote signer (bunker)").add_subparsers(dest="action", required=True)
+    signer = commands.add_parser("signer", help="what signs the calls to the API: the bunker, or a local key").add_subparsers(
+        dest="action", required=True)
+    local_key = signer.add_parser("local-key", help="the key of this laptop, when there is no bunker; prints its npub")
+    local_key.add_argument("--replace", action="store_true", help="a new key: the old one is no longer trusted")
+    local_key.set_defaults(run=cmd_signer_local_key)
     token = signer.add_parser("new-token", help="create the agent token for the bunker")
     token.add_argument("--uri", required=True, help="bunker://… as printed by bunkerd")
     token.add_argument("--identity", required=True, help="npub of the identity, as printed by bunkerd")

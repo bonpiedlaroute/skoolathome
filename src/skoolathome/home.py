@@ -26,6 +26,9 @@ from skoolathome.rules import privacy
 from skoolathome.rules.inputs import PAST_TEST_KINDS, upcoming_tests
 from skoolathome.rules.plan import unique_tests
 from skoolathome.schema.home import (
+    AgendaDay,
+    AgendaHomework,
+    AgendaSubject,
     Home,
     HomeAverages,
     HomeDocument,
@@ -41,6 +44,9 @@ from skoolathome.schema.home import (
 from skoolathome.subjects import EXCLUDED_SUBJECTS, fr_day, label
 
 HORIZON_DAYS = 14        # timetable and tests sent: the page stays right for a few days without collection
+AGENDA_PAST_DAYS = 14    # the agenda goes back two weeks: « what did they do on Tuesday? »
+LESSON_CHARS = 1600      # a lesson's text in the agenda, as written; longer ones are cut
+HOMEWORK_CHARS = 900
 SUGGESTION_DAYS = 7      # suggestions for the lessons and tests of the coming week
 GRADES_PER_SUBJECT = 3
 REVISION_LOOKBACK_DAYS = 28
@@ -323,6 +329,99 @@ def _suggestions(conn: psycopg.Connection, student_id: str, today: date, slots: 
     return found[:40]
 
 
+# ------------------------------------------------------------------------------ agenda
+
+
+def _written(text: str, names: list[str], limit: int) -> str:
+    """A teacher's text as it may go online: no surname, no empty lines in a row, cut at `limit`."""
+    lines, blank = [], False
+    for line in privacy.public_text(text or "", names).splitlines():
+        line = line.rstrip()
+        if not line.strip():
+            blank = bool(lines)
+            continue
+        if blank:
+            lines.append("")
+        lines.append(line)
+        blank = False
+    written = "\n".join(lines).strip()
+    return written if len(written) <= limit else written[:limit - 1].rsplit(" ", 1)[0] + "…"
+
+
+def _named_documents(documents: list[dict], names: list[str]) -> list[HomeDocument]:
+    """Files only named (homework): they stay on École Directe."""
+    return [HomeDocument(name=privacy.public_text(d.get("name") or "document", names)[:160], size=d.get("size"))
+            for d in documents[:12]]
+
+
+def agenda(conn: psycopg.Connection, student_id: str, today: date) -> list[AgendaDay]:
+    """The notebook day by day, as École Directe shows it: the timetable, then for each subject what
+    was done in class and the work due that day. From two weeks back to two weeks ahead; the days
+    with nothing at all (weekends, holidays) are left out."""
+    names = privacy.teachers(conn)
+    first, last = today - timedelta(days=AGENDA_PAST_DAYS), today + timedelta(days=HORIZON_DAYS)
+    days: dict[date, AgendaDay] = {}
+    order: dict[tuple[date, str], str] = {}  # the first lesson's time: the subjects in the day's order
+
+    def subject(day: date, code: str, name: str) -> AgendaSubject:
+        entry = days.setdefault(day, AgendaDay(day=day))
+        for found in entry.subjects:
+            if found.subject_code == code:
+                return found
+        found = AgendaSubject(subject_code=code, subject=label(code, name)[:60])
+        entry.subjects.append(found)
+        return found
+
+    for starts, ends, code, name, room, cancelled, kind in conn.execute(
+            "SELECT starts_at, ends_at, subject_code, subject, room, cancelled, kind FROM school.timetable_slots "
+            "WHERE student_id = %s AND starts_at::date BETWEEN %s AND %s AND kind = 'COURS' AND subject_code <> '' "
+            "ORDER BY starts_at", (student_id, first, last)).fetchall():
+        entry = days.setdefault(starts.date(), AgendaDay(day=starts.date()))
+        if len(entry.slots) < 20:
+            entry.slots.append(HomeSlot(day=starts.date(), starts=_hour(starts), ends=_hour(ends), subject_code=code,
+                                        subject=label(code, name)[:60], room=room.strip()[:40], cancelled=cancelled))
+        order.setdefault((starts.date(), code), _hour(starts))
+
+    lessons = conn.execute(
+        "SELECT day, subject_code, subject, string_agg(CASE WHEN is_empty THEN '' ELSE content END, E'\\n' "
+        "ORDER BY source_id), array_agg(source_id ORDER BY source_id), bool_or(jsonb_array_length(documents) > 0), "
+        "jsonb_agg(links ORDER BY source_id) FROM school.lessons WHERE student_id = %s AND day BETWEEN %s AND %s "
+        "GROUP BY day, subject_code, subject ORDER BY day", (student_id, first, last)).fetchall()
+    for day, code, name, text, lesson_ids, attached, link_lists in lessons:
+        written = _written(text or "", names, LESSON_CHARS)
+        links: dict[str, HomeLink] = {}
+        for item in (link for found in link_lists for link in found):
+            if item.get("url", "").startswith(("http://", "https://")) and item["url"] not in links:
+                links[item["url"]] = HomeLink(url=item["url"][:500], label=item.get("label", "")[:120])
+        if not written and not attached and not links:
+            continue
+        found = subject(day, code, name)
+        found.lesson = written
+        found.documents = _documents(conn, student_id, lesson_ids, names) if attached else []
+        found.links = list(links.values())[:10]
+
+    for code, name, due, given, text, done, test, documents in conn.execute(
+            "SELECT subject_code, subject, due_on, given_on, text, done, is_assessment = 'yes', documents "
+            "FROM school.homework WHERE student_id = %s AND due_on BETWEEN %s AND %s ORDER BY due_on, source_id",
+            (student_id, first, last)).fetchall():
+        written = _written(text, names, HOMEWORK_CHARS)
+        found = subject(due, code, name)
+        if not written and not documents or len(found.homework) == 8:
+            continue
+        found.homework.append(AgendaHomework(text=written, given_on=given, done=done, test=test,
+                                             documents=_named_documents(documents or [], names)))
+
+    result = []
+    for day in sorted(days):
+        entry = days[day]
+        entry.subjects = [s for s in entry.subjects if s.lesson or s.documents or s.links or s.homework]
+        entry.subjects.sort(key=lambda s: (order.get((day, s.subject_code), "99:99"), s.subject))
+        entry.subjects = entry.subjects[:20]
+        if entry.slots or entry.subjects:
+            result.append(entry)
+    return result[-40:]
+
+
 def compute(conn: psycopg.Connection, student_id: str, today: date) -> Home:
     names = privacy.teachers(conn)
     slots, holidays = _slots(conn, student_id, today)
@@ -335,7 +434,8 @@ def compute(conn: psycopg.Connection, student_id: str, today: date) -> Home:
     return Home(generated_at=datetime.now().astimezone(), collected_at=collected, slots=slots[:200],
                 holidays=holidays[:60], tests=tests[:40],
                 grades=_grades(conn, student_id, names, subject_averages)[:30], averages=general,
-                suggestions=_suggestions(conn, student_id, today, slots, tests, names))
+                suggestions=_suggestions(conn, student_id, today, slots, tests, names),
+                agenda=agenda(conn, student_id, today))
 
 
 # ------------------------------------------------------------------------------ sending
@@ -359,16 +459,27 @@ def pending(conn: psycopg.Connection) -> bool:
 
 
 def _files(page: Home) -> set[str]:
-    return {d.sha256 for s in page.suggestions for lesson in s.lessons for d in lesson.documents if d.sha256}
+    """The files the page shows that can go online: the suggestions' lessons and the agenda's."""
+    found = {d.sha256 for s in page.suggestions for lesson in s.lessons for d in lesson.documents if d.sha256}
+    return found | {d.sha256 for day in page.agenda for s in day.subjects for d in s.documents if d.sha256}
 
 
 def _without(page: Home, missing: set[str]) -> Home:
     """The page without the files that could not go online: shown as « sur École Directe »."""
+    def kept(documents: list[HomeDocument]) -> list[HomeDocument]:
+        return [d.model_copy(update={"sha256": None}) if d.sha256 in missing else d for d in documents]
+
     def lesson(item: HomeLesson) -> HomeLesson:
-        return item.model_copy(update={"documents": [
-            d.model_copy(update={"sha256": None}) if d.sha256 in missing else d for d in item.documents]})
-    return page.model_copy(update={"suggestions": [
-        s.model_copy(update={"lessons": [lesson(item) for item in s.lessons]}) for s in page.suggestions]})
+        return item.model_copy(update={"documents": kept(item.documents)})
+
+    def day(item: AgendaDay) -> AgendaDay:
+        return item.model_copy(update={"subjects": [
+            s.model_copy(update={"documents": kept(s.documents)}) for s in item.subjects]})
+
+    return page.model_copy(update={
+        "suggestions": [s.model_copy(update={"lessons": [lesson(item) for item in s.lessons]})
+                        for s in page.suggestions],
+        "agenda": [day(item) for item in page.agenda]})
 
 
 def plain_name(name: str) -> str:

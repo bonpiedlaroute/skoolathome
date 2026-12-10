@@ -590,6 +590,27 @@ def test_a_teachers_file_goes_online_once_and_opens_from_the_link(agent, parent,
     assert api_db.execute("SELECT count(*) FROM documents").fetchone()[0] == 0
 
 
+def test_a_file_shown_only_in_the_agenda_stays_online_and_opens(agent, parent, api_db):
+    from datetime import datetime
+
+    from skoolathome.schema.home import Home
+
+    pdf = b"%PDF-1.7 last tuesday"
+    sha = hashlib.sha256(pdf).hexdigest()
+    agent.upload_document(sha, "cours.pdf", "application/pdf", pdf)
+    agent.home(Home.model_validate({
+        "generated_at": datetime.now().astimezone().isoformat(),
+        "agenda": [{"day": "2026-11-10", "slots": [], "subjects": [{
+            "subject_code": "MATHS", "subject": "Mathématiques", "lesson": "Symétrie centrale",
+            "documents": [{"name": "cours.pdf", "size": 21, "sha256": sha}],
+            "homework": [{"text": "ex 3 p 210", "test": False}]}]}],
+    }))
+    shown = pair_child(parent).get("/api/home").json()
+    assert shown["home"]["agenda"][0]["subjects"][0]["homework"][0]["text"] == "ex 3 p 210"
+    assert browser().get(shown["documents"][sha]).content == pdf
+    assert api_db.execute("SELECT count(*) FROM documents").fetchone()[0] == 1
+
+
 def test_a_file_that_could_run_a_script_is_downloaded_not_shown(agent, parent):
     page = b"<html><script>alert(1)</script></html>"
     sha = hashlib.sha256(page).hexdigest()

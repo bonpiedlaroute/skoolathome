@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  agendaStart,
+  agendaTitle,
   dayTitle,
   difference,
   fileSize,
@@ -103,5 +105,25 @@ describe("teachers' files and averages", () => {
     expect(difference(16.27, 16.11)).toEqual({ text: "+0,2", above: true });
     expect(difference(12.1, 14.98)).toEqual({ text: "−2,9", above: false });
     expect(difference(15, null)).toBeNull();
+  });
+});
+
+describe("the agenda", () => {
+  const days = ["2026-11-12", "2026-11-13", "2026-11-16", "2026-11-17"];
+
+  it("names the days around today", () => {
+    expect(agendaTitle("2026-11-15", "2026-11-16")).toBe("Hier");
+    expect(agendaTitle("2026-11-14", "2026-11-16")).toBe("Avant-hier");
+    expect(agendaTitle("2026-11-16", "2026-11-16")).toBe("Aujourd'hui");
+    expect(agendaTitle("2026-11-17", "2026-11-16")).toBe("Demain");
+    expect(agendaTitle("2026-11-12", "2026-11-16")).toBe("Jeudi 12 novembre");
+  });
+
+  it("opens on the day asked, today, or the last school day before", () => {
+    expect(agendaStart(days, "2026-11-16", "2026-11-12")).toBe("2026-11-12");
+    expect(agendaStart(days, "2026-11-16", "2026-11-01")).toBe("2026-11-16"); // gone: today
+    expect(agendaStart(days, "2026-11-15")).toBe("2026-11-13"); // Sunday: Friday
+    expect(agendaStart(days, "2026-11-01")).toBe("2026-11-12");
+    expect(agendaStart([], "2026-11-16")).toBeNull();
   });
 });

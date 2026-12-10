@@ -1,5 +1,5 @@
 """The judge (ARCHITECTURE.md §14.1, layer 2): a model of another family checks what the code
-cannot — is the question faithful to its excerpt, is the answer right, is it 5e level?
+cannot — is the question faithful to its excerpt, is the answer right, is it at the child's level?
 
 The verdict comes in an imposed format. The code decides: a criterion marked false, with its
 problem written down, sends the sheet back to the generator with that problem, like a guard.
@@ -17,7 +17,7 @@ class ItemVerdict(Draft):
     id: str
     faithful: bool = Field(description="the question and its answer rest on the quoted passage")
     answer_correct: bool = Field(description="the expected answer and the correction are right")
-    level_ok: bool = Field(description="clear wording, 5e level")
+    level_ok: bool = Field(description="clear wording, at the level of the student's class")
     useful: bool = Field(description="it checks something to know or to do from the lesson, not how the class "
                                      "is organised (duration, list of skills, instructions, material)")
     problem: str = Field(description="when one of the four is false: the problem, in one sentence; else empty")
