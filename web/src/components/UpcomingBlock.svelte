@@ -25,7 +25,7 @@
 
   {#if slots.length}
     <ol class="timeline">
-      {#each slots as slot (slot.starts + slot.subject_code)}
+      {#each slots as slot, i (`${slot.starts}-${slot.subject_code}-${i}`)}
         <li class:cancelled={slot.cancelled} style="--h: {hue(slot.subject_code)}">
           <span class="time">{slot.starts}</span>
           <span class="dot" aria-hidden="true"></span>
@@ -44,7 +44,7 @@
     <p class="muted small">Aucun contrôle annoncé dans le cahier de texte d'ici 3 jours.</p>
   {:else}
     <ul class="tests">
-      {#each tests as test (test.subject_code + test.day)}
+      {#each tests as test, i (`${test.subject_code}-${test.day}-${i}`)}
         <li style="--h: {hue(test.subject_code)}">
           <span class="pill">{shortDay(test.day)}</span>
           <div class="what">

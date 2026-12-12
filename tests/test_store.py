@@ -93,6 +93,25 @@ def test_two_collections_create_no_duplicate(conn):
         assert set(counts) <= {"unchanged"}, table
 
 
+def test_a_timetable_rebuilt_by_the_school_replaces_the_old_slots(conn):
+    # 2026-12-11: École Directe gave every slot a new id; the old rows stayed and each lesson came twice.
+    client = FakeClient()
+    run(conn, client)
+    before = count(conn, "timetable_slots")
+    for slot in client.responses["timetable"]["data"]:
+        slot["id"] = int(slot["id"]) + 100000
+    second = run(conn, client)
+    assert count(conn, "timetable_slots") == before
+    assert second.counts["timetable_slots"]["removed"] == before
+    duplicates = conn.execute("SELECT count(*) FROM (SELECT 1 FROM school.timetable_slots "
+                              "GROUP BY student_id, starts_at, subject_code HAVING count(*) > 1) d").fetchone()[0]
+    assert duplicates == 0
+    # An empty answer may be a glitch: the known slots stay.
+    client.responses["timetable"]["data"] = []
+    run(conn, client)
+    assert count(conn, "timetable_slots") == before
+
+
 def test_changed_lesson_is_updated(conn):
     client = FakeClient()
     run(conn, client)

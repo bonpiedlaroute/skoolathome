@@ -64,6 +64,10 @@ def save_snapshot(conn: psycopg.Connection, snapshot: SchoolSnapshot) -> dict[st
     counts: dict[str, Counter] = {table: Counter() for table in _TABLES}
     for slot in snapshot.slots:
         counts["timetable_slots"][_upsert(conn, "timetable_slots", _row(slot))] += 1
+    if snapshot.timetable_days and snapshot.slots:
+        removed = _remove_gone_slots(conn, snapshot)
+        if removed:
+            counts["timetable_slots"]["removed"] += removed
     for lesson in snapshot.lessons:
         counts["lessons"][_upsert(conn, "lessons", _row(lesson))] += 1
     for item in snapshot.homework:
@@ -73,6 +77,20 @@ def save_snapshot(conn: psycopg.Connection, snapshot: SchoolSnapshot) -> dict[st
     for grade in snapshot.grades:
         counts["grades"][_upsert(conn, "grades", _row(grade))] += 1
     return {table: dict(counter) for table, counter in counts.items()}
+
+
+def _remove_gone_slots(conn: psycopg.Connection, snapshot: SchoolSnapshot) -> int:
+    """The slots of the days read that the source no longer gives. École Directe gives a slot a
+    new id when the school rebuilds its timetable (2026-12-11: every slot from that day on): the
+    old row stayed next to the new one, every lesson came twice, and the PWA stopped on its
+    duplicate keys."""
+    first, last = snapshot.timetable_days
+    sources = {slot.source for slot in snapshot.slots}
+    return conn.execute(
+        "DELETE FROM school.timetable_slots WHERE source = ANY(%s) AND student_id = %s "
+        "AND starts_at::date BETWEEN %s AND %s AND NOT (source_id = ANY(%s))",
+        (list(sources), snapshot.student_id, first, last, [slot.source_id for slot in snapshot.slots]),
+    ).rowcount
 
 
 def start_run(conn: psycopg.Connection, source: str) -> int:

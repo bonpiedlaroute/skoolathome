@@ -17,7 +17,7 @@
 
 {#if files.length || links.length}
   <div class="files" aria-label="Pour aller plus loin">
-    {#each files as file, i (file.sha256 ?? `${file.name}-${i}`)}
+    {#each files as file, i (`${file.sha256 ?? file.name}-${i}`)}
       {@const link = file.sha256 ? documents[file.sha256] : undefined}
       {#if link}
         <a class="file" href={link} target="_blank" rel="noopener" title="Ouvrir {file.name}">
@@ -33,7 +33,7 @@
         </span>
       {/if}
     {/each}
-    {#each links as page (page.url)}
+    {#each links as page, i (`${page.url}-${i}`)}
       <a class="file web" href={page.url} target="_blank" rel="noopener noreferrer" title={page.url}>
         <span class="kind">Lien</span>
         <span class="label">{page.label}</span>

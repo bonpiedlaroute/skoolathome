@@ -70,7 +70,7 @@
   {#if current.slots.length}
     <section class="card">
       <ol class="timeline">
-        {#each current.slots as slot (slot.starts + slot.subject_code)}
+        {#each current.slots as slot, i (`${slot.starts}-${slot.subject_code}-${i}`)}
           <li class:cancelled={slot.cancelled} style="--h: {hue(slot.subject_code)}">
             <span class="time">{slot.starts}</span>
             <span class="dot" aria-hidden="true"></span>

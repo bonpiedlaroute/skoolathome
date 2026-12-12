@@ -118,6 +118,9 @@ class SchoolSnapshot(Model):
     lessons: tuple[Lesson, ...] = ()
     homework: tuple[Homework, ...] = ()
     grades: tuple[Grade, ...] = ()
+    # The days the timetable was read for, when the source answered with slots: its answer is then
+    # the whole timetable of these days, and a slot it no longer gives is gone.
+    timetable_days: tuple[date, date] | None = None
 
 
 Assessment = Literal["yes", "no", "unknown"]

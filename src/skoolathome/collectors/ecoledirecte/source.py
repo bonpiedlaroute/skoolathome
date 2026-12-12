@@ -82,6 +82,8 @@ class EcoleDirecteSource:
             lessons=tuple(lessons),
             homework=tuple(mapping.merge_homework(listed, detailed)),
             grades=tuple(grades),
+            # Empty, the answer may be a glitch: the slots already known are kept.
+            timetable_days=(start, end) if slots else None,
         )
 
     def _diary_days(self, start: date, end: date, slots: list, listed: list[Homework]) -> list[date]:
